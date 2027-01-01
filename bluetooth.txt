@@ -1,0 +1,186 @@
+
+////////////// header.h /////////////////////////////////////////////
+
+#include<lpc21xx.h>
+#include<string.h>
+
+// switch related
+#define off  ((IOPIN0>>13)&1)
+#define bulb ((IOPIN0>>14)&1)
+#define fan ((IOPIN0>>15)&1)
+#define mode_sel ((IOPIN0>>16)&1)
+
+// delay related
+void delay_ms(unsigned int ms);
+void delay_sec(unsigned int sec);
+
+//uart0_driver
+void uart0_init(unsigned int baud);
+void uart0_tx(unsigned char data);
+unsigned char uart0_rx(void);
+void uart0_string(char *ptr);
+
+//////////////// driver.c  (uart_0_driver.c) /////////////////////////
+
+#include"mini1.h"
+
+void uart0_init(unsigned int baud)
+{
+ unsigned int result,pclk;
+ if(VPBDIV==0)
+ pclk=15000000;
+ else if(VPBDIV==1)
+ pclk=60000000;
+ else if(VPBDIV==2)
+ pclk=30000000;
+ result=(pclk)/(16 * baud);
+ PINSEL0|=0X05;
+ U0LCR=0X83;
+ U0DLL=(result & 0xff);
+ U0DLM=((result >>8)&0xff);
+ U0LCR=0X03;
+}
+void uart0_tx(unsigned char data)
+{
+ U0THR=data;
+ while((U0LSR>>5&1)==0);
+}
+unsigned char uart0_rx(void)
+{
+  while((U0LSR&1)==0);
+ return U0RBR;;
+}
+void uart0_string(char *ptr)
+{
+  while(*ptr)
+  uart0_tx(*ptr++);
+}
+
+////////////////// delay.c ///////////////////////////////////////////
+
+#include"mini1.h"
+
+void delay_ms(unsigned int ms)
+{
+        T0PR=15000-1;
+        T0PC=0;
+        T0TC=0;
+        T0TCR=1;
+        while(T0TC<ms);
+        T0TCR=0;
+}
+void delay_sec(unsigned int sec)
+{
+        T0PR=15000000-1;
+        T0PC=0;
+        T0TC=0;
+        T0TCR=1;
+        while(T0TC<sec);
+        T0TCR=0;
+}
+
+///////////////// main.c ///////////////////////////////////////////////
+
+#include"mini1.h"
+volatile unsigned int flag=0,i=0,b=0,f=0;
+unsigned char t;
+int main ()
+{
+ IODIR0=7<<17;
+ IOSET0=7<<17;
+uart0_init(9600);
+uart0_string("!!!!WELCOME!!!!\r\n");
+ while(1)
+ {
+    uart0_string("\r\nSelect Mode\r\nMANUAL MODE: Press sw P0.16\r\nBLU MODE: Don't Press Swicth\n\r");
+    for(i=0;i<10000000;i++)
+    {
+        if(mode_sel==0)
+        {
+        while(mode_sel==0);
+        flag=1; // manual mode
+        break;
+        }
+    }
+    if(flag==1)
+    {
+        flag=0;
+        uart0_string("\r\nMANUAL MODE!!!!!");
+        IOCLR0=1<<17; //INDICATION OF MANUAL MODE
+        b=0,f=0;
+        while(1)
+        {
+            if(off==0)
+            {
+                while(off==0);
+                break;
+            }
+            if(bulb==0)
+            {
+                while(bulb==0);
+                b++;
+            }
+            if(fan==0)
+            {
+                while(fan==0);
+                f++;
+            }
+            if(b==1)
+             {
+              IOCLR0=1<<18;
+             }
+            else if(b==2)
+            {
+              IOSET0=1<<18;
+              uart0_string("\r\nBULB OFF!!!!!!");
+              b=0;
+            }
+            if(f==1)
+             {
+              IOCLR0=1<<19;
+             }
+            else if(f==2)
+            {
+              uart0_string("\r\nFAN OFF!!!!!!");
+              IOSET0=1<<19;
+              f=0;
+            }
+        }
+        IOSET0=1<<17; //uart0_string("\r\Manual Indication OFF!!!!!!");
+        uart0_string("\r\nManual Mode OFF!!!!!!");
+    }
+    else
+    {
+     uart0_string("\r\nBLT MODE!!!!!\n");
+     while(1)
+     {
+     uart0_string("\r\nMENU TASK: ");
+     uart0_string("\r\na->LED ON\r\nb->LED OFF\r\nc->FAN ON\r\nd->FAN OFF\r\nO->OFF THE BLT MODE\r\n");
+     t=uart0_rx( );
+     uart0_tx(t);
+     //while(uart0_rx( )!=13);
+     switch(t)
+     {
+      case 'a': IOCLR0=1<<18;  //bulb on
+                break;
+      case 'b': IOSET0=1<<18;  //bulb off
+                break;
+      case 'c': IOCLR0=1<<19;  //fan on
+                break;
+      case 'd': IOSET0=1<<19;  //fan off
+                break;
+      case 'O': break;
+      default: uart0_string("\r\n Invalid Option!!!!\n");
+ }
+     if(t=='O')
+     {
+     uart0_string("\r\nBLT Mode OFF!!!!!!");
+     break;
+     }
+     }
+
+    }
+ }
+
+}
+  
